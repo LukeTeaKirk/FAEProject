@@ -93,7 +93,11 @@ function draw(){
     allowDrop(element,p);
     $('#people').append(element);
   });
+<<<<<<< Updated upstream
   $('#audio-source-label').textContent=files.size?`${files.size} recorded voice${files.size>1?'s':''} + ${4-files.size} test tone${4-files.size===1?'':'s'}. Reset to clear uploads.`:(source==='speech'?'Speech demo: four synthetic voices talking at once. No microphone needed.':'Four distinct test tones. No microphone needed.');
+=======
+  $('#audio-source-label').textContent=people.some(p=>p.remote)?`Live call: ${people.length} other${people.length===1?'':'s'}, each arriving as a separate audio stream.`:files.size?`${files.size} recorded voice${files.size>1?'s':''} + ${4-files.size} test tone${4-files.size===1?'':'s'}. Reset to clear uploads.`:(source==='speech'?'Speech demo: four recorded speakers talking at once. No microphone needed.':'Four distinct test tones. No microphone needed.');
+>>>>>>> Stashed changes
 }
 $('#reset').onclick=()=>{people=defaults();selected='aarav';focusId=null;files.clear();invalidate();draw();};
 document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{

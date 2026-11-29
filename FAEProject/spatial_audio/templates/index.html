@@ -10,6 +10,12 @@
   <script defer src="{{ url_for('static', filename='listen.js') }}"></script>
   <script defer src="{{ url_for('static', filename='tracking.js') }}"></script>
   <script defer src="{{ url_for('static', filename='tune.js') }}"></script>
+<<<<<<< Updated upstream
+=======
+  <script defer src="{{ url_for('static', filename='demo.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='call.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='separator.js') }}"></script>
+>>>>>>> Stashed changes
 </head>
 <body>
 <aside class="sidebar">
@@ -17,6 +23,7 @@
   <div class="workspace-label">FAE PROJECT / 2026</div>
   <nav aria-label="Main navigation">
     <button class="nav active" data-page="studio"><span>◷</span> Audio studio</button>
+    <button class="nav" data-page="separation"><span>≋</span> Voice separator</button>
     <button class="nav" data-page="listen"><span>◔</span> Listening test</button>
     <button class="nav" data-page="pipeline"><span>⇄</span> Signal pipeline</button>
     <button class="nav" data-page="roadmap"><span>☷</span> Project roadmap</button>
@@ -38,7 +45,7 @@
     <section class="panel people-panel"><div class="panel-top"><div><h2>Personal mix</h2><p>Make space for each speaker.</p></div><button class="icon-button" id="reset" title="Reset all controls" aria-label="Reset all controls">↺</button></div><div id="people"></div><div class="upload-note">Drop an audio file (WAV, MP3 or M4A) onto a person to replace their voice.<br>Playing live accepts any length. The offline WAV export needs 48 kHz, 16-bit WAV files up to 15 seconds.</div></section>
   </div>
   <details class="panel playback more" id="more"><summary><div class="more-head"><div><div class="eyebrow">MORE CONTROLS</div><h2>Make it sound the way you like.</h2></div><span class="quiet-badge">Optional</span></div></summary>
-    <p id="audio-source-label">Speech demo: four synthetic voices talking at once. No microphone needed.</p>
+    <p id="audio-source-label">Speech demo: four recorded speakers talking at once. No microphone needed.</p>
     <div class="live-bar">
       <label class="lv-field">Voices <select id="source-select"><option value="speech" selected>Speech demo (4 voices)</option><option value="tones">Test tones</option></select></label>
       <label class="lv-field">Strength <select id="fx-select"><option value="natural">Subtle</option><option value="enhanced" selected>Clear (recommended)</option><option value="immersive">Dramatic (8D)</option></select></label>
@@ -72,6 +79,22 @@
       <div class="playback-controls"><button id="render" class="primary">▶ &nbsp; Build spatial demo</button><audio id="player" controls aria-label="Rendered audio mix"></audio><a id="download" class="download" hidden>Download WAV ↓</a></div><p id="message" class="message" role="status" aria-live="polite">Ready to render · seat angles are relative to the center listener.</p></details>
   </details>
   <div class="feature-row"><div><span>01 / POSITION</span><strong>Directional listening</strong><p>Seat angle controls stereo level and a small ear-to-ear delay.</p></div><div><span>02 / CONTROL</span><strong>Your own mix</strong><p>Adjust or mute each source independently.</p></div><div><span>03 / NEXT STEP</span><strong>A live conversation</strong><p>Separate WebRTC voice streams will feed the same live mixer.</p></div></div>
+</section>
+<section id="separation" class="page" hidden>
+  <div class="page-heading"><h1>Voice separator</h1><p>Split a mixed recording into four estimated voices, then give each voice a seat.</p></div>
+  <section class="panel split-panel">
+    <label for="split-file"><strong>Mixed recording</strong></label>
+    <p>Choose up to 15 seconds of speech. Audio is processed on this computer. The first run downloads the 62 MB model.</p>
+    <p><a href="/static/voices/four-demo-voices-mono.wav" download>Download the 10-second four-speaker test mix</a></p>
+    <input type="file" id="split-file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg">
+    <button type="button" id="split-run" class="primary" disabled>Separate four voices</button>
+    <p id="split-status" role="status" aria-live="polite"></p>
+  </section>
+  <section id="split-results" class="panel split-panel" hidden>
+    <h2>Separated voices</h2>
+    <div id="split-tracks"></div>
+    <button type="button" class="primary" id="split-send">Use all four in Roundtable</button>
+  </section>
 </section>
 <section id="listen" class="page" hidden><div class="page-heading"><div class="eyebrow">EVIDENCE</div><h1>Does position help you follow a voice?</h1><p>Three people speak at once. Pick out what one of them said.</p></div><div id="lt-root"></div></section>
 <section id="pipeline" class="page" hidden><div class="page-heading"><div class="eyebrow">UNDER THE HOOD</div><h1>From voice to space.</h1><p>A modular Python foundation for the full conferencing system.</p></div><div class="pipeline-list">
