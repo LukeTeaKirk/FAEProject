@@ -8,6 +8,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 
 from .audio import SAMPLE_RATE, mix, read_wav, test_tone, write_wav
 from .models import Participant
+from .separation import separator
 from .signaling import create_blueprint as signaling_blueprint
 from .tracking_assets import tracking_assets
 
@@ -26,6 +27,7 @@ def speech_demo(person_id):
 def create_app():
     app = Flask(__name__)
     app.register_blueprint(tracking_assets)
+    app.register_blueprint(separator)
     app.register_blueprint(signaling_blueprint())
     app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
 

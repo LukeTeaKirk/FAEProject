@@ -33,9 +33,43 @@
  "crm_rate": 24000,
  "chat_rate": 48000,
  "chat": {
-  "aarav": "Hi everyone, this is Aarav. I just finished the audio lab, and the spectrum plots look great. The harmonics line up exactly as we expected.",
-  "diya": "Hello, Diya here. Can someone send me the slides for tomorrow? I want to check the timeline before the evening meeting starts.",
-  "kabir": "Kabir speaking. The mess is serving paneer tonight, so I am going to eat early, and then head to the library to finish my report.",
-  "meera": "This is Meera. I have recorded three clips for the project, and I will upload them to the shared folder right after dinner."
+  "aarav": "Garth Comira \u00b7 The Ashiel Mystery",
+  "diya": "Heather Barnett \u00b7 Sense and Sensibility",
+  "kabir": "Anders Lankford \u00b7 The Age of Chivalry",
+  "meera": "John F. Kennedy \u00b7 Inaugural address"
+ },
+ "chat_sources": {
+  "aarav": {
+   "speaker": "Garth Comira",
+   "title": "The Ashiel Mystery",
+   "source": "https://github.com/librosa/data/blob/main/audio/5703-47212-0000.ogg",
+   "start_seconds": 0.2,
+   "duration_seconds": 10,
+   "license": "CC BY 4.0"
+  },
+  "kabir": {
+   "speaker": "Anders Lankford",
+   "title": "The Age of Chivalry",
+   "source": "https://github.com/librosa/data/blob/main/audio/3436-172162-0000.ogg",
+   "start_seconds": 0.2,
+   "duration_seconds": 10,
+   "license": "CC BY 4.0"
+  },
+  "diya": {
+   "speaker": "Heather Barnett",
+   "title": "Sense and Sensibility",
+   "source": "https://github.com/librosa/data/blob/main/audio/198-209-0000.ogg",
+   "start_seconds": 0.2,
+   "duration_seconds": 10,
+   "license": "CC BY 4.0"
+  },
+  "meera": {
+   "speaker": "John F. Kennedy",
+   "title": "Inaugural address",
+   "source": "https://github.com/ggml-org/whisper.cpp/blob/master/samples/jfk.wav",
+   "start_seconds": 0.2,
+   "duration_seconds": 10,
+   "license": "U.S. presidential inaugural address"
+  }
  }
 }
