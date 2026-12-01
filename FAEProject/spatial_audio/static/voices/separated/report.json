@@ -1,24 +1,77 @@
 {
- "engine": "MultiDecoderDPRNN (8 kHz) + full-bandwidth mask refinement",
+ "engine": "MultiDecoderDPRNN (8 kHz) + full-bandwidth masks (+ pause gate in strict mode)",
  "rate": 48000,
  "seconds": 10.0,
- "si_sdr_db": {
-  "aarav": {
-   "model_only": -0.5,
-   "refined": -0.4
-  },
-  "diya": {
-   "model_only": 3.4,
-   "refined": 3.4
-  },
-  "kabir": {
-   "model_only": -4.5,
-   "refined": -2.5
-  },
-  "meera": {
-   "model_only": -0.1,
-   "refined": 0.3
-  }
+ "saved_strictness": "strict",
+ "measured_against": "the true recordings",
+ "sir_db_per_voice": {
+  "model only": [
+   4.7,
+   -2.0,
+   6.3,
+   12.3
+  ],
+  "first pass, plain masks": [
+   5.2,
+   0.2,
+   7.5,
+   13.7
+  ],
+  "natural": [
+   5.2,
+   0.2,
+   7.5,
+   13.7
+  ],
+  "clear": [
+   6.7,
+   0.6,
+   10.4,
+   16.9
+  ],
+  "strict": [
+   8.5,
+   1.1,
+   10.7,
+   18.0
+  ]
  },
- "sum_of_voices_vs_mix_db": 219.4
+ "sar_db_per_voice": {
+  "model only": [
+   2.9,
+   3.2,
+   1.5,
+   4.2
+  ],
+  "first pass, plain masks": [
+   3.2,
+   3.6,
+   1.0,
+   4.1
+  ],
+  "natural": [
+   3.2,
+   3.6,
+   1.0,
+   4.1
+  ],
+  "clear": [
+   1.9,
+   1.9,
+   -1.7,
+   3.2
+  ],
+  "strict": [
+   1.2,
+   0.5,
+   -3.4,
+   1.6
+  ]
+ },
+ "voice_order": {
+  "aarav": 2,
+  "diya": 3,
+  "kabir": 1,
+  "meera": 0
+ }
 }

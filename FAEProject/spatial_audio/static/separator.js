@@ -8,7 +8,7 @@ const Separator = (() => {
   const SAVED = id => `/static/voices/separated/${id}.wav`;
   const IDS = ['aarav', 'diya', 'kabir', 'meera'];
   const MAX_SECONDS = 15, RATE = 48000;
-  let mix = null, demo = true, named = false, voices = [], urls = [], busy = false, runtime = null, ticker = 0;
+  let clarity = 'strict', mix = null, demo = true, named = false, voices = [], urls = [], busy = false, runtime = null, ticker = 0;
 
   const say = (text, bad = false) => { const s = $('#split-status'); s.textContent = text; s.classList.toggle('bad', bad); };
   const step = n => document.querySelectorAll('.split-steps li').forEach((li, i) => { li.classList.toggle('on', i + 1 === n); li.classList.toggle('done', i + 1 < n); });
@@ -108,8 +108,8 @@ const Separator = (() => {
         say('Loading the saved result…');
         names = seatNames; named = true;
         show(await savedResult(), status.runtime || useSaved
-          ? 'Saved result of the same model on this demo mix. Some of each voice leaks into the others: these are estimates.'
-          : 'Live separation is not installed on this computer, so this is the saved result of the same model on this demo mix. Estimates: some of each voice leaks into the others.', names);
+          ? 'Saved result of the same model on this demo mix, at Strict clarity. Some of each voice still leaks into the others: these are estimates.'
+          : 'Live separation is not installed on this computer, so this is the saved result of the same model on this demo mix, at Strict clarity. Estimates: some of each voice still leaks into the others.', names);
         say('Four voices ready. Listen to each one, then place them around the table.');
         return;
       }
@@ -117,12 +117,12 @@ const Separator = (() => {
       say(status.model_cached ? 'Reading your recording…' : 'Reading your recording… the first run also downloads a 62 MB speech model.');
       const pcm = await prepare(mix);
       ticker = setInterval(() => say(`Listening for four voices… ${Math.round((performance.now() - t0) / 1000)} s`), 500);
-      const response = await fetch('/api/separate', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Sample-Rate': String(RATE) }, body: pcm });
+      const response = await fetch('/api/separate', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Sample-Rate': String(RATE), 'X-Strictness': clarity }, body: pcm });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Separation failed.');
       if (result.tracks?.length !== 4) throw new Error('The separator returned incomplete audio.');
       const tracks = result.tracks.map((b64, i) => file(Uint8Array.from(atob(b64), c => c.charCodeAt(0)), `Voice-${i + 1}.wav`));
-      show(tracks, 'Estimated by an AI model on this computer. When people overlap, some of each voice leaks into the others, and the order of the four voices is arbitrary.', names);
+      show(tracks, `Estimated by an AI model on this computer (${clarity} clarity). When people overlap, some of each voice still leaks into the others, and the order of the four voices is arbitrary.`, names);
       say(`Four voices ready (${Math.round((performance.now() - t0) / 1000)} s). Listen to each one, then place them around the table.`);
     } catch (error) {
       clearResults(); step(1);
@@ -156,6 +156,13 @@ const Separator = (() => {
   document.addEventListener('DOMContentLoaded', () => {
     $('#split-demo').onclick = () => loadDemoMix().catch(() => say('Could not load the demo mix.', true));
     $('#split-file').onchange = e => { const f = e.target.files[0]; if (f) setMix(f, f.name, false); e.target.value = ''; };
+    const hints = { natural: 'Natural: the most natural sound, but the most of the other voices stays in.', clear: 'Clear: a balance between the two.',
+      strict: 'Strict: the least of the other voices stays in, and a voice is hushed while its speaker pauses.' };
+    document.querySelectorAll('[data-clarity]').forEach(b => b.onclick = () => {
+      clarity = b.dataset.clarity;
+      document.querySelectorAll('[data-clarity]').forEach(o => o.classList.toggle('selected', o === b));
+      $('#split-clarity-hint').textContent = hints[clarity];
+    });
     $('#split-run').onclick = () => run(false);
     $('#split-saved').onclick = () => run(true);
     $('#split-send').onclick = place;

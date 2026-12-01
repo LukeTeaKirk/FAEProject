@@ -228,3 +228,6 @@ body.big .demo-banner b{font-size:28px}body.big .demo-banner span{font-size:22px
 .split-track audio{flex:1;min-width:200px;height:36px}
 .split-limit{color:var(--muted);font-size:13px;margin:4px 2px 24px}
 @media (max-width:760px){.split-steps{flex-direction:column}.split-track canvas{display:none}}
+.split-clarity{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
+.split-clarity>span{font-weight:600}
+.split-clarity small{color:var(--muted);flex-basis:100%}

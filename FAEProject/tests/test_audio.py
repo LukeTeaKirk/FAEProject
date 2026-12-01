@@ -10,7 +10,7 @@ from spatial_audio import create_app
 from spatial_audio.audio import SAMPLE_RATE, mix, read_wav, write_wav
 from spatial_audio import separation
 from spatial_audio.models import Participant
-from spatial_audio.refine import level, refine, resample
+from spatial_audio.refine import gate, level, refine, resample
 from spatial_audio.signaling import MAX_PEERS, PEER_TIMEOUT, Rooms
 
 
@@ -274,6 +274,30 @@ class SeparationTests(unittest.TestCase):
         band = lambda x: np.abs(np.fft.rfft(x))[5900:6100].max()
         self.assertGreater(band(voices[1]), 5 * band(voices[0]))   # the 6 kHz sparkle follows the voice that owns it
 
+    def test_stricter_masks_leave_less_of_the_other_voice(self):
+        rate = 48000
+        a, b = self.tone(300, rate) + self.tone(2500, rate), self.tone(500, rate) + .8 * self.tone(2500, rate)
+        mixture = a + b
+        # The model's estimate of voice 0 still carries a good part of voice 1 (and the reverse).
+        estimates = np.stack([resample(a + .6 * b, 8000), resample(b + .6 * a, 8000)])
+        leak = []
+        for strictness in (1.0, 5.0):
+            voices = refine(mixture, estimates, rate, strictness=strictness)
+            leak.append(np.abs(np.fft.rfft(voices[0]))[500] / np.abs(np.fft.rfft(voices[0]))[300])   # voice 1's 500 Hz inside voice 0
+        self.assertLess(leak[1], leak[0])
+
+    def test_gate_hushes_a_voice_while_its_speaker_pauses_but_keeps_speech(self):
+        rate = 16000
+        talk = np.concatenate([self.tone(300, rate, 1.0), np.zeros(rate)])           # speaks for 1 s, then pauses for 1 s
+        other = np.concatenate([np.zeros(rate), self.tone(500, rate, 1.0)])
+        # Voice 0 still carries a faint trace of the other speaker (a leak) during its own pause.
+        voices = np.stack([talk + .05 * other, other + .05 * talk])
+        out = gate(voices, rate)
+        self.assertEqual(out.shape, voices.shape)
+        speaking, pausing = slice(2000, 14000), slice(rate + 4000, 2 * rate - 2000)
+        self.assertGreater(np.abs(out[0][speaking]).max(), .9)                        # speech untouched
+        self.assertLess(np.abs(out[0][pausing]).max(), .5 * np.abs(voices[0][pausing]).max())   # leak turned down
+
     def test_level_gives_equal_loudness_without_clipping(self):
         voices = np.stack([.5 * self.tone(200, 8000), .02 * self.tone(300, 8000), .1 * self.tone(400, 8000)])
         out = level(voices)
@@ -291,8 +315,10 @@ class SeparationTests(unittest.TestCase):
         self.assertEqual(post(pcm(2), rate='abc').status_code, 400)
         self.assertEqual(post(pcm(.1)).status_code, 400)
         self.assertEqual(post(pcm(16)).status_code, 400)
+        bad = client.post('/api/separate', data=pcm(2), headers={'Content-Type': 'application/octet-stream', 'X-Sample-Rate': '48000', 'X-Strictness': 'brutal'})
+        self.assertEqual(bad.status_code, 400)
         original = separation.split
-        separation.split = lambda samples, rate, path: np.zeros((4, len(samples)))
+        separation.split = lambda samples, rate, path, strictness: np.zeros((4, len(samples)))
         try:
             good = post(pcm(2))
         finally:

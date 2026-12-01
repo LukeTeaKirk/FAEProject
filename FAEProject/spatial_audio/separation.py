@@ -15,7 +15,7 @@ import numpy as np
 from flask import Blueprint, current_app, jsonify, request
 
 from .audio import MAX_SECONDS
-from .refine import level, refine, resample
+from .refine import DEFAULT_STRICTNESS, STRICTNESS, gate, level, refine, resample
 
 separator = Blueprint("separator", __name__)
 RATE = 8000                      # what the model works at
@@ -116,11 +116,17 @@ def runtime_ready():
         return False
 
 
-def split(samples, rate, path):
-    """Separate a mono recording at `rate` into four full-bandwidth, equally loud voices at that same rate."""
+def split(samples, rate, path, strictness=DEFAULT_STRICTNESS):
+    """Separate a mono recording at `rate` into four full-bandwidth, equally loud voices at that same rate.
+
+    The model listens at 8 kHz. Its decisions about who speaks when are applied, more or less strictly, to the
+    full-bandwidth original, so the voices keep their top end. In "strict" mode a voice is also hushed while its
+    speaker pauses, when leftovers of the others would otherwise stand out."""
     small = resample(samples, max(1, round(len(samples) * RATE / rate))) if rate != RATE else np.asarray(samples, dtype=np.float64)
-    estimates = separate(small.astype(np.float32), path)
-    return level(refine(samples, estimates, rate, RATE))
+    voices = refine(samples, separate(small.astype(np.float32), path), rate, RATE, STRICTNESS[strictness])
+    if strictness == "strict":
+        voices = gate(voices, rate)
+    return level(voices)
 
 
 @separator.get("/api/separate/status")
@@ -147,6 +153,9 @@ def split_recording():
         rate = 0
     if not MIN_RATE <= rate <= MAX_RATE:
         return jsonify(error=f"Send audio between {MIN_RATE} and {MAX_RATE} Hz."), 400
+    strictness = request.headers.get("X-Strictness", DEFAULT_STRICTNESS)
+    if strictness not in STRICTNESS:
+        return jsonify(error="Strictness must be natural, clear or strict."), 400
     limit = MAX_SECONDS * rate * 2
     raw = request.stream.read(limit + 1)
     if len(raw) < rate * 2 // 2 or len(raw) % 2 or len(raw) > limit:
@@ -155,7 +164,7 @@ def split_recording():
         return jsonify(error="Another recording is being separated. Try again when it finishes."), 409
     try:
         samples = np.frombuffer(raw, dtype="<i2").astype(np.float64) / 32768
-        tracks = split(samples, rate, model_path())
+        tracks = split(samples, rate, model_path(), strictness)
         response = jsonify(tracks=[encode_track(track, rate) for track in tracks], rate=rate)
         response.headers["Cache-Control"] = "no-store"
         return response

@@ -101,6 +101,7 @@
       <div class="split-actions"><button type="button" class="lv-ghost" id="split-demo">Use the demo mix</button><label class="lv-ghost file-pick">Choose a recording…<input type="file" id="split-file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg"></label></div>
     </div>
     <audio id="split-mix" controls aria-label="The mixed recording"></audio>
+    <div class="split-clarity" role="group" aria-label="How strictly to separate"><span>Clarity</span><div class="segmented"><button type="button" data-clarity="natural" title="Most natural sound; the most of the other voices stays in">Natural</button><button type="button" data-clarity="clear" title="Balanced">Clear</button><button type="button" data-clarity="strict" class="selected" title="Least of the other voices; a more processed sound">Strict</button></div><small id="split-clarity-hint">Strict: the least of the other voices stays in, and a voice is hushed while its speaker pauses.</small></div>
     <div class="split-go"><button type="button" class="primary" id="split-run" disabled>Separate four voices</button><button type="button" class="lv-ghost" id="split-saved" title="Skip the wait: show the saved result for the demo mix">Show saved result</button><span id="split-status" role="status" aria-live="polite"></span></div>
     <div class="split-progress" id="split-progress" hidden><i></i></div>
   </section>

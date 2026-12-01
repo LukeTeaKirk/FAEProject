@@ -55,9 +55,19 @@ def istft(spec, length):
     return out[FFT:FFT + length]
 
 
-def masks(estimates, rate):
-    """Soft masks (voices x frames x bins) from estimates that are already at `rate`. They add up to one."""
-    power = np.stack([np.abs(stft(e)) ** 2 for e in estimates]) + EPS
+# How hard each voice is separated from the others. A higher number makes every decision more all-or-nothing: less of
+# the other voices stays in, at the price of a slightly rougher, more "processed" sound. "strict" also hushes a voice
+# while its speaker pauses (see gate). Measured on six different overlap patterns of the demo voices.
+STRICTNESS = {"natural": 1.0, "clear": 3.0, "strict": 5.0}
+DEFAULT_STRICTNESS = "strict"
+
+
+def masks(estimates, rate, strictness=3.0):
+    """Soft masks (voices x frames x bins) from estimates already at `rate`. They add up to one in every cell.
+
+    `strictness` sharpens each share (1 is plain, 3 clear, 5 strict): a voice that is only slightly stronger in a cell
+    takes more of it, and the others take less."""
+    power = (np.stack([np.abs(stft(e)) ** 2 for e in estimates]) + EPS) ** strictness
     share = power / power.sum(axis=0, keepdims=True)
     freqs = np.fft.rfftfreq(FFT, 1 / rate)
     low = freqs <= BAND_LOW
@@ -72,13 +82,12 @@ def masks(estimates, rate):
     return share * (1 - blend) + top * blend
 
 
-def refine(mix, estimates, rate, model_rate=8000):
+def refine(mix, estimates, rate, model_rate=8000, strictness=3.0):
     """Split `mix` (at `rate`) using the model's estimates (at `model_rate`). Returns voices x samples at `rate`."""
     mix = np.asarray(mix, dtype=np.float64)
     if rate <= model_rate:
         return np.stack([resample(e, len(mix)) for e in estimates])
-    upsampled = [resample(e, len(mix)) for e in estimates]
-    shares = masks(upsampled, rate)
+    shares = masks(np.stack([resample(e, len(mix)) for e in estimates]), rate, strictness)
     spectrum = stft(mix)
     return np.stack([istft(spectrum * shares[i], len(mix)) for i in range(len(shares))])
 
@@ -94,3 +103,32 @@ def level(tracks, peak=0.97):
     out = np.stack(out)
     top = float(np.abs(out).max())
     return out * (peak / top) if top > peak else out
+
+
+def gate(tracks, rate, quiet=0.15, depth=0.08):
+    """Hush a voice while it is not the one talking.
+
+    Even after masking, a little of the loudest other speaker stays inside a voice, and it is most noticeable in the
+    pauses of the wanted speaker, when nothing else covers it. In every short moment where a voice carries less than
+    `quiet` of the sound of all four, and is also well below its own usual speaking level, that voice is turned down
+    to `depth` of its level. The gain glides, quickly down and slowly up, so it does not click or chop words."""
+    tracks = np.asarray(tracks, dtype=np.float64)
+    size, hop = int(rate * 0.032), int(rate * 0.008)
+    count = 1 + max(0, (tracks.shape[1] - size) // hop)
+    energy = np.stack([[np.mean(t[i * hop:i * hop + size] ** 2) for i in range(count)] for t in tracks]) + 1e-12
+    share = energy / energy.sum(axis=0, keepdims=True)
+    out = []
+    for t, e, s in zip(tracks, energy, share):
+        usual = np.percentile(e, 85)
+        want = np.where((s < quiet) & (e < 0.2 * usual), depth, 1.0)
+        # Smooth the gain: fall within about 12 ms, recover over about 100 ms.
+        gain = np.empty_like(want)
+        current = 1.0
+        down, up = np.exp(-hop / (rate * 0.012)), np.exp(-hop / (rate * 0.1))
+        for i, w in enumerate(want):
+            coef = down if w < current else up
+            current = w + (current - w) * coef
+            gain[i] = current
+        curve = np.interp(np.arange(tracks.shape[1]), np.arange(count) * hop + size / 2, gain)
+        out.append(t * curve)
+    return np.stack(out)

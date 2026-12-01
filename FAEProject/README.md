@@ -54,7 +54,7 @@ AirPods: the app renders its own binaural sound, so Apple Spatial Audio can stay
 
 ## Honest limits
 
-- **Separation is an estimate.** On the demo mix the separated voices score between about -3 and +3 dB (scale-invariant SDR against the true recordings, `static/voices/separated/report.json`): voices overlap, so some of each leaks into the others, and the model's order of voices is arbitrary. The refinement step does not make the separation itself better; it restores the missing high frequencies and makes the four voices add back up to the original mix. It runs on clips of up to 15 seconds and is not real time.
+- **Separation is an estimate, and it leaks.** A single mixed channel cannot be split perfectly. On the demo mix the average leak of the other three voices into each voice is 9.6 dB below the wanted voice at Strict clarity (6.6 dB with plain masks; 5.3 dB for the model alone), and the worst voice is only about 1 dB above its leak: it is still audible in the background, mostly while people overlap. Strict also sounds more processed. Figures: SIR against the true recordings, `static/voices/separated/report.json`; across six different overlap patterns of the same four voices the average moved from 7.1 to about 9.5 dB (measured once while building this, not part of the tests). Two things were tried and dropped because they measured worse: running the model a second time on each voice, and averaging with a time-reversed run. The model's order of voices is arbitrary, and it runs on clips of up to 15 seconds, not in real time. **For a clean single voice, use separate streams (the live call) or separate recordings: nothing needs to be separated then.**
 
 - The call works between browsers on the same computer or network. There are no STUN/TURN servers, so calls across the internet, and microphone use from another machine over plain `http://`, are not supported (browsers allow the microphone only on `localhost` or HTTPS). One-way latency is not measured; the panel shows only the round-trip time of the media path.
 - The live studio uses the browser's generic HRTF, not one measured for you. The offline Python export has no front/back cue and no room reflections.
@@ -78,7 +78,7 @@ Without Kokoro the script falls back to macOS `say`. Voices are set in the `VOIC
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-32 checks cover the offline renderer (direction, delay, distance, focus, mono, limiter), the voice-separation maths and endpoint, the call signalling (rooms, tokens, timeouts, name sanitising), validation, the HTTP routes, the bundled tracker files, every page script, and the speech assets. The browser engine is checked by the in-app self-test.
+34 checks cover the offline renderer (direction, delay, distance, focus, mono, limiter), the voice-separation maths and endpoint, the call signalling (rooms, tokens, timeouts, name sanitising), validation, the HTTP routes, the bundled tracker files, every page script, and the speech assets. The browser engine is checked by the in-app self-test.
 
 ## Structure
 
