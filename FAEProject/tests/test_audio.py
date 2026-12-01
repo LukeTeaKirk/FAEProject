@@ -8,7 +8,9 @@ import numpy as np
 
 from spatial_audio import create_app
 from spatial_audio.audio import SAMPLE_RATE, mix, read_wav, write_wav
+from spatial_audio import separation
 from spatial_audio.models import Participant
+from spatial_audio.refine import level, refine, resample
 from spatial_audio.signaling import MAX_PEERS, PEER_TIMEOUT, Rooms
 
 
@@ -180,7 +182,7 @@ class RouteTests(unittest.TestCase):
 
     def test_every_page_script_is_served(self):
         page = self.client.get('/').get_data(as_text=True)
-        for name in ('app', 'live', 'listen', 'tracking', 'tune', 'demo', 'call'):
+        for name in ('app', 'live', 'listen', 'tracking', 'tune', 'demo', 'call', 'separator'):
             self.assertIn(f'/static/{name}.js', page)
             with self.client.get(f'/static/{name}.js') as response:
                 self.assertEqual(response.status_code, 200)
@@ -243,6 +245,76 @@ class SpeechDemoTests(unittest.TestCase):
     def test_unknown_source_rejected(self):
         bad = self.client.post('/api/mix', data={'settings': json.dumps({'participants': [{'id': 'a', 'angle': 0}], 'source': 'radio'})})
         self.assertEqual(bad.status_code, 400)
+
+
+class SeparationTests(unittest.TestCase):
+    """The AI model itself is not run here (it needs PyTorch and a 62 MB download); the maths around it is."""
+
+    def tone(self, hz, rate, seconds=1.0):
+        t = np.arange(int(rate * seconds)) / rate
+        return np.sin(2 * np.pi * hz * t)
+
+    def test_resample_keeps_length_and_frequency(self):
+        up = resample(self.tone(440, 8000), 48000)
+        self.assertEqual(len(up), 48000)
+        self.assertEqual(int(np.argmax(np.abs(np.fft.rfft(up)))), 440)
+
+    def test_refined_voices_add_back_up_to_the_recording_and_regain_the_high_band(self):
+        rate = 48000
+        # Voice 0 is mostly low sound; voice 1 has strong energy just below 4 kHz and owns the 6 kHz sparkle.
+        a = self.tone(300, rate) + .1 * self.tone(3300, rate)
+        b = self.tone(500, rate) + self.tone(3300, rate)
+        mixture = a + b + .5 * self.tone(6000, rate)
+        # What the 8 kHz model could hear: each voice with nothing above 4 kHz.
+        estimates = np.concatenate([np.stack([resample(a, 8000), resample(b, 8000)]), np.zeros((2, 8000))])
+        voices = refine(mixture, estimates, rate)
+        self.assertEqual(voices.shape, (4, rate))
+        err = voices.sum(axis=0) - mixture
+        self.assertLess(np.sum(err ** 2) / np.sum(mixture ** 2), 1e-12)
+        band = lambda x: np.abs(np.fft.rfft(x))[5900:6100].max()
+        self.assertGreater(band(voices[1]), 5 * band(voices[0]))   # the 6 kHz sparkle follows the voice that owns it
+
+    def test_level_gives_equal_loudness_without_clipping(self):
+        voices = np.stack([.5 * self.tone(200, 8000), .02 * self.tone(300, 8000), .1 * self.tone(400, 8000)])
+        out = level(voices)
+        rms = np.sqrt((out ** 2).mean(axis=1))
+        self.assertLess(rms.max() / rms.min(), 1.05)
+        self.assertLessEqual(np.abs(out).max(), .97 + 1e-9)
+
+    def test_endpoint_validation_and_response(self):
+        client = create_app().test_client()
+        pcm = lambda seconds, rate=48000: (np.zeros(int(seconds * rate), dtype='<i2')).tobytes()
+        post = lambda body, rate='48000', ctype='application/octet-stream': client.post(
+            '/api/separate', data=body, headers={'Content-Type': ctype, 'X-Sample-Rate': rate})
+        self.assertEqual(post(pcm(2), ctype='text/plain').status_code, 415)
+        self.assertEqual(post(pcm(2), rate='5').status_code, 400)
+        self.assertEqual(post(pcm(2), rate='abc').status_code, 400)
+        self.assertEqual(post(pcm(.1)).status_code, 400)
+        self.assertEqual(post(pcm(16)).status_code, 400)
+        original = separation.split
+        separation.split = lambda samples, rate, path: np.zeros((4, len(samples)))
+        try:
+            good = post(pcm(2))
+        finally:
+            separation.split = original
+        self.assertEqual(good.status_code, 200)
+        body = good.get_json()
+        self.assertEqual((len(body['tracks']), body['rate']), (4, 48000))
+
+    def test_status_endpoint_reports_the_runtime(self):
+        body = create_app().test_client().get('/api/separate/status').get_json()
+        self.assertIn('runtime', body)
+        self.assertIn('model_cached', body)
+
+    def test_saved_demo_result_is_complete(self):
+        folder = Path(__file__).parents[1] / 'spatial_audio' / 'static' / 'voices' / 'separated'
+        lengths = {len(read_wav_bytes(folder / f'{i}.wav')) for i in ('aarav', 'diya', 'kabir', 'meera')}
+        self.assertEqual(len(lengths), 1)   # all four on the same timeline, so they stay in sync when looped
+
+
+def read_wav_bytes(path):
+    with wave.open(str(path)) as w:
+        return w.readframes(w.getnframes())
 
 
 if __name__ == '__main__':

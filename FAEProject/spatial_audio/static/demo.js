@@ -1,4 +1,4 @@
-/* Guided tour: about a minute of live audio with large on-screen captions.
+/* Guided tour: about 85 seconds of live audio with large on-screen captions.
    Every sound is paired with something visible (a caption, the ear bars, a moving avatar), so the demo
    still makes sense to someone who cannot hear the difference clearly. It drives the same controls a user has. */
 const Demo = (() => {
@@ -22,23 +22,30 @@ const Demo = (() => {
     const wait = async ms => { const end = performance.now() + ms; while (performance.now() < end) { alive(); await sleep(60); } };
     // Smoothly change something from 0 to 1 over a number of milliseconds.
     const tween = async (ms, fn) => { const t0 = performance.now(); for (;;) { alive(); const k = Math.min(1, (performance.now() - t0) / ms); fn(k); if (k >= 1) return; await sleep(50); } };
-    const saved = { people: JSON.parse(JSON.stringify(people)), selected, focusId, source, head: Live.head, spatial };
+    const saved = { people: JSON.parse(JSON.stringify(people)), selected, focusId, source, head: Live.head, spatial, files: new Map(files) };
     $('#demo-start').textContent = '■  Stop tour'; $('#coach').hidden = true;
     try {
-      // Start from a clean, known table.
-      people.forEach(p => Object.assign(p, { angle: SEATS[p.id], distance: 1.5, volume: 1, muted: false }));
-      focusId = null; selected = 'aarav'; source = 'speech'; $('#source-select').value = 'speech';
-      if (!spatial) $('[data-mode="spatial"]').click();
-      Live.setHead(0); draw();
+      // Start from a clean, known table. The opening acts use the demo mix and its saved separation.
       say('Putting on the table…', 'Starting the voices.');
-      if (!Live.playing) await Live.start(); alive();
+      const [mixFile, separated] = await Promise.all([Separator.demoMix(), Separator.saved()]); alive();
+      people.forEach(p => Object.assign(p, { angle: SEATS[p.id], distance: 1.5, volume: 1, muted: false }));
+      focusId = null; selected = 'diya'; source = 'speech'; $('#source-select').value = 'speech';
+      if (spatial) $('[data-mode="mono"]').click();
+      Live.setHead(0);
 
-      say('1 · Four people, one table', 'They are all talking at once. Each one sits in a different place around “You”.');
-      await wait(6500);
-
-      $('[data-mode="mono"]').click();
-      say('2 · A normal call', 'The same four voices, all coming from one place. Hard to tell who is who.');
+      // 1 · One channel: the whole mix comes from a single seat, the other seats are silent.
+      files.clear(); files.set('diya', mixFile);
+      people.forEach(p => { p.muted = p.id !== 'diya'; }); invalidate(); draw();
+      if (Live.playing) Live.sync(); else await Live.start();
+      alive();
+      say('1 · One channel, four people', 'This is how a call reaches you: four people talking, all mixed into one channel. You cannot tell them apart.');
       await wait(7000);
+
+      // 2 · The AI model pulls the mix apart. Same moment in the recording, now four voices (still all in the middle).
+      files.clear(); separated.forEach((f, i) => files.set(Separator.IDS[i], f));
+      people.forEach(p => { p.muted = false; }); selected = 'aarav'; invalidate(); draw(); alive();
+      say('2 · An AI model separates them', 'The model estimates each person’s voice from the one mixed channel. Still all in the middle, but now they are four separate voices.');
+      await wait(7500);
 
       $('[data-mode="spatial"]').click();
       say('3 · Around the table', 'Now each voice has its own place. A voice on your right is louder in your RIGHT ear: watch the two bars.');
@@ -93,6 +100,7 @@ const Demo = (() => {
         running = false;
         Live.setOrbit(false);
         ['reflections', 'reverb'].forEach(n => { const b = $(`[data-effect="${n}"]`); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); });
+        files.clear(); saved.files.forEach((f, id) => files.set(id, f));
         people.forEach((p, i) => Object.assign(p, { distance: undefined }, saved.people[i]));
         selected = saved.selected; focusId = saved.focusId;
         Live.setHead(saved.head);

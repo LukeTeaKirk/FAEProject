@@ -15,9 +15,11 @@ import numpy as np
 from flask import Blueprint, current_app, jsonify, request
 
 from .audio import MAX_SECONDS
+from .refine import level, refine, resample
 
 separator = Blueprint("separator", __name__)
-RATE = 8000
+RATE = 8000                      # what the model works at
+MIN_RATE, MAX_RATE = 8000, 48000  # sample rates the page may send (it sends the recording at its own quality)
 MODEL_URL = ("https://huggingface.co/JunzheJosephZhu/MultiDecoderDPRNN/resolve/"
              "cc9bb5b89e258919fa7893add25113e5552d849e/pytorch_model.bin")
 MODEL_HASH = "ad367460c6641c6cd9441ada692c1e28fd9431525f52071f03851b928f659efb"
@@ -97,12 +99,40 @@ def separate(samples, path):
     return tracks / max(1.0, float(np.max(np.abs(tracks))))
 
 
-def encode_track(samples):
+def encode_track(samples, rate=RATE):
     out = io.BytesIO()
     with wave.open(out, "wb") as wav:
-        wav.setparams((1, 2, RATE, len(samples), "NONE", "not compressed"))
-        wav.writeframes(np.rint(samples * 32767).astype("<i2").tobytes())
+        wav.setparams((1, 2, rate, len(samples), "NONE", "not compressed"))
+        wav.writeframes(np.rint(np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
     return base64.b64encode(out.getvalue()).decode("ascii")
+
+
+def runtime_ready():
+    """True when the optional speech runtime (PyTorch) is installed, so live separation can run at all."""
+    try:
+        import torch  # noqa: F401
+        return True
+    except (ImportError, OSError):
+        return False
+
+
+def split(samples, rate, path):
+    """Separate a mono recording at `rate` into four full-bandwidth, equally loud voices at that same rate."""
+    small = resample(samples, max(1, round(len(samples) * RATE / rate))) if rate != RATE else np.asarray(samples, dtype=np.float64)
+    estimates = separate(small.astype(np.float32), path)
+    return level(refine(samples, estimates, rate, RATE))
+
+
+@separator.get("/api/separate/status")
+def separator_status():
+    ready = runtime_ready()
+    cached = False
+    if ready:
+        try:
+            cached = model_path().is_file()
+        except RuntimeError:
+            cached = False
+    return jsonify(runtime=ready, model_cached=cached, seconds=MAX_SECONDS)
 
 
 @separator.post("/api/separate")
@@ -110,17 +140,23 @@ def split_recording():
     if not ipaddress.ip_address(request.remote_addr or "0.0.0.0").is_loopback:
         return jsonify(error="Open Roundtable on localhost to separate audio on this computer."), 403
     if request.mimetype != "application/octet-stream":
-        return jsonify(error="Send mono 8 kHz signed 16-bit PCM audio."), 415
-    limit = MAX_SECONDS * RATE * 2
+        return jsonify(error="Send mono signed 16-bit PCM audio."), 415
+    try:
+        rate = int(request.headers.get("X-Sample-Rate", RATE))
+    except ValueError:
+        rate = 0
+    if not MIN_RATE <= rate <= MAX_RATE:
+        return jsonify(error=f"Send audio between {MIN_RATE} and {MAX_RATE} Hz."), 400
+    limit = MAX_SECONDS * rate * 2
     raw = request.stream.read(limit + 1)
-    if not raw or len(raw) % 2 or len(raw) > limit:
-        return jsonify(error=f"Choose a recording up to {MAX_SECONDS} seconds long."), 400
+    if len(raw) < rate * 2 // 2 or len(raw) % 2 or len(raw) > limit:
+        return jsonify(error=f"Choose a recording between half a second and {MAX_SECONDS} seconds long."), 400
     if not inference_lock.acquire(blocking=False):
         return jsonify(error="Another recording is being separated. Try again when it finishes."), 409
     try:
-        samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
-        tracks = separate(samples, model_path())
-        response = jsonify(tracks=[encode_track(track) for track in tracks])
+        samples = np.frombuffer(raw, dtype="<i2").astype(np.float64) / 32768
+        tracks = split(samples, rate, model_path())
+        response = jsonify(tracks=[encode_track(track, rate) for track in tracks], rate=rate)
         response.headers["Cache-Control"] = "no-store"
         return response
     except (RuntimeError, ValueError) as exc:
